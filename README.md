@@ -54,10 +54,10 @@ cd lecteur-cbz-agile
  5. [UI] Ajouter les contrôles de navigation (Suivant, Précédent, Zoom, Plein écran)
 
 ## Product Backlog (Idées & Règles) — Le Scan & Tri Intelligent (Sprint 2)
- 1- [Scan Niv. 1] Nettoyer le nom du fichier .cbz pour extraire le nom de la série
- 2- [Scan Niv. 1] Lire les métadonnées internes (ComicInfo.xml) si présentes dans l'archive
- 3- [Dossiers] Vérifier les dossiers existants dans la bibliothèque (ignorer majuscules/minuscules)
- 4- [Dossiers] Créer un dossier de série s'il n'existe pas et y déplacer le fichier .cbz
- 5- [Scan Niv. 2] Identifier un fichier .cbz totalement sans nom (via OCR couverture ou Hash)
- 6- [UI] Afficher l'accueil de la bibliothèque sous forme de dossiers de séries
+ 1. [Scan Niv. 1] Nettoyer le nom du fichier .cbz pour extraire le nom de la série
+ 2. [Scan Niv. 1] Lire les métadonnées internes (ComicInfo.xml) si présentes dans l'archive
+ 3. [Dossiers] Vérifier les dossiers existants dans la bibliothèque (ignorer majuscules/minuscules)
+ 4. [Dossiers] Créer un dossier de série s'il n'existe pas et y déplacer le fichier .cbz
+ 5. [Scan Niv. 2] Identifier un fichier .cbz totalement sans nom (via OCR couverture ou Hash)
+ 6. [UI] Afficher l'accueil de la bibliothèque sous forme de dossiers de séries
 
