@@ -46,18 +46,18 @@ cd lecteur-cbz-agile
   2. Ouvrir une **Pull Request** vers `dev` une fois le code terminé (passage en colonne **Review / Test** sur Trello).
   3. Fusionner vers `main` uniquement après validation par un coéquipier.
 
- Sprint 1 (À faire) — Le lecteur de base (MVP)
- [Setup] Initialiser le dépôt GitHub, les branches (main/dev) et le README
-[Backend] Développer la fonction d'ouverture et d'extraction d'une archive .cbz
-[Logique] Implémenter le tri naturel des images (page 2 avant page 10)
-[UI] Créer la fenêtre principale avec l'affichage de la page courante
-[UI] Ajouter les contrôles de navigation (Suivant, Précédent, Zoom, Plein écran)
+ ## Sprint 1 (À faire) — Le lecteur de base (MVP):
+ 1- [Setup] Initialiser le dépôt GitHub, les branches (main/dev) et le README
+ 2- [Backend] Développer la fonction d'ouverture et d'extraction d'une archive .cbz 
+ 3- [Logique] Implémenter le tri naturel des images (page 2 avant page 10)
+ 4- [UI] Créer la fenêtre principale avec l'affichage de la page courante
+ 5- [UI] Ajouter les contrôles de navigation (Suivant, Précédent, Zoom, Plein écran)
 
-Product Backlog (Idées & Règles) — Le Scan & Tri Intelligent (Sprint 2)
-[Scan Niv. 1] Nettoyer le nom du fichier .cbz pour extraire le nom de la série
-[Scan Niv. 1] Lire les métadonnées internes (ComicInfo.xml) si présentes dans l'archive
-[Dossiers] Vérifier les dossiers existants dans la bibliothèque (ignorer majuscules/minuscules)
-[Dossiers] Créer un dossier de série s'il n'existe pas et y déplacer le fichier .cbz
-[Scan Niv. 2] Identifier un fichier .cbz totalement sans nom (via OCR couverture ou Hash)
-[UI] Afficher l'accueil de la bibliothèque sous forme de dossiers de séries
+## Product Backlog (Idées & Règles) — Le Scan & Tri Intelligent (Sprint 2)
+ 1- [Scan Niv. 1] Nettoyer le nom du fichier .cbz pour extraire le nom de la série
+ 2- [Scan Niv. 1] Lire les métadonnées internes (ComicInfo.xml) si présentes dans l'archive
+ 3- [Dossiers] Vérifier les dossiers existants dans la bibliothèque (ignorer majuscules/minuscules)
+ 4- [Dossiers] Créer un dossier de série s'il n'existe pas et y déplacer le fichier .cbz
+ 5- [Scan Niv. 2] Identifier un fichier .cbz totalement sans nom (via OCR couverture ou Hash)
+ 6- [UI] Afficher l'accueil de la bibliothèque sous forme de dossiers de séries
 
