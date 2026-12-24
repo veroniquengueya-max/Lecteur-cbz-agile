@@ -47,11 +47,11 @@ cd lecteur-cbz-agile
   3. Fusionner vers `main` uniquement après validation par un coéquipier.
 
  ## Sprint 1 (À faire) — Le lecteur de base (MVP):
- 1- [Setup] Initialiser le dépôt GitHub, les branches (main/dev) et le README
- 2- [Backend] Développer la fonction d'ouverture et d'extraction d'une archive .cbz 
- 3- [Logique] Implémenter le tri naturel des images (page 2 avant page 10)
- 4- [UI] Créer la fenêtre principale avec l'affichage de la page courante
- 5- [UI] Ajouter les contrôles de navigation (Suivant, Précédent, Zoom, Plein écran)
+ 1. [Setup] Initialiser le dépôt GitHub, les branches (main/dev) et le README
+ 2. [Backend] Développer la fonction d'ouverture et d'extraction d'une archive .cbz 
+ 3. [Logique] Implémenter le tri naturel des images (page 2 avant page 10)
+ 4. [UI] Créer la fenêtre principale avec l'affichage de la page courante
+ 5. [UI] Ajouter les contrôles de navigation (Suivant, Précédent, Zoom, Plein écran)
 
 ## Product Backlog (Idées & Règles) — Le Scan & Tri Intelligent (Sprint 2)
  1- [Scan Niv. 1] Nettoyer le nom du fichier .cbz pour extraire le nom de la série
