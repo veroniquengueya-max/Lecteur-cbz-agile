@@ -78,6 +78,8 @@ class MoteurLecture:
         ordre += [index - i for i in range(1, self._arriere + 1)]
         # On écrit la liste sous verrou, puis on réveille le fil.
         with self._condition:
+            if not self._actif:
+                return
             # Remplace l'ancienne liste : les demandes périmées sont abandonnées.
             self._voulues = [(i, taille) for i in ordre if 0 <= i < self.total_pages]
             self._condition.notify()
@@ -90,6 +92,8 @@ class MoteurLecture:
         """
         cle = (index, (max(1, largeur), max(1, hauteur)))
         with self._condition:
+            if not self._actif:
+                return None
             resultat = self._cache.get(cle)
             if resultat is not None:
                 # Cette page vient de servir : elle sera supprimée en dernier.
@@ -128,6 +132,7 @@ class MoteurLecture:
                 resultat = erreur
             with self._condition:
                 self._cache[cle] = resultat
+                self._cache.move_to_end(cle)
                 self._liberer()
 
     # Lit, décode et redimensionne une page.
@@ -135,9 +140,11 @@ class MoteurLecture:
         donnees = self._archive.read(self._pages[index])
         with Image.open(io.BytesIO(donnees)) as image:
             image.draft("RGB", taille)  # décodage JPEG bien plus rapide
+            # Évite une copie mémoire inutile si l'image est déjà en RGB.
+            if image.mode != "RGB":
+                image = image.convert("RGB")
             # Ajuste à la fenêtre en gardant les proportions.
-            return ImageOps.contain(image.convert("RGB"), taille,
-                                    Image.Resampling.LANCZOS)
+            return ImageOps.contain(image, taille, Image.Resampling.LANCZOS)
 
     # Vide le cache quand il dépasse la limite.
     def _liberer(self):
@@ -147,8 +154,10 @@ class MoteurLecture:
             if total <= self._cache_max:
                 return
             total -= _poids(self._cache.pop(cle))
-        # Sinon on réduit le préchargement, sans jamais retirer la page affichée.
-        while total > self._cache_max and len(self._voulues) > 1:
-            cle = self._voulues.pop()
+        # Sinon on réduit le préchargement en cache, sans jamais retirer la page affichée.
+        for cle in list(reversed(self._voulues[1:])):
+            if total <= self._cache_max:
+                return
             if cle in self._cache:
                 total -= _poids(self._cache.pop(cle))
+                self._voulues.remove(cle)
