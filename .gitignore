@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Local database
+bibliotheque.db
+
+# Test comic files
+test_comic.cbz
+
+# Generated cover thumbnails
+covers/
