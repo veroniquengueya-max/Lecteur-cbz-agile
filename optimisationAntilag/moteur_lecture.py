@@ -32,6 +32,32 @@ def _poids(image):
         return 0
     return image.width * image.height * len(image.getbands())
 
+def creer_miniature(chemin_cbz, taille=(200, 300), sortie=None):
+    """Extrait et redimensionne la couverture (1re page) d'un fichier CBZ.
+
+    Si `sortie` est fourni (ex: "couverture.jpg"), sauvegarde la miniature sur le disque.
+    Sinon, renvoie l'objet Image PIL redimensionné.
+    """
+    with zipfile.ZipFile(chemin_cbz, "r") as archive:
+        pages = sorted(
+            (n for n in archive.namelist()
+             if n.lower().endswith(EXTENSIONS) and not n.startswith("__MACOSX")),
+            key=_tri_naturel,
+        )
+        if not pages:
+            return None
+
+        donnees = archive.read(pages[0])
+        with Image.open(io.BytesIO(donnees)) as image:
+            image.draft("RGB", taille)  # décodage rapide
+            if image.mode != "RGB":
+                image = image.convert("RGB")
+            miniature = ImageOps.contain(image, taille, Image.Resampling.LANCZOS)
+            if sortie:
+                miniature.save(sortie, "JPEG", quality=85)
+                return sortie
+            return miniature
+
 
 # Un objet MoteurLecture correspond à un livre ouvert.
 class MoteurLecture:
