@@ -22,6 +22,7 @@ except ImportError:
 class ReaderScreen:
 
     def __init__(self, parent, cbz_path, comic_title="Comic"):
+
         self.cbz_path = cbz_path
         self.comic_title = comic_title
 
@@ -50,14 +51,12 @@ class ReaderScreen:
                 self.close()
                 return
 
-            # Retrieve the last saved reading page.
+            # Restore the last saved reading position
             progression = recuperer_progression(cbz_path)
 
             if progression:
                 saved_page = progression[0]
 
-                # Database pages start at 1.
-                # Reader indexes start at 0.
                 self.current_page = max(
                     0,
                     min(saved_page - 1, self.engine.total_pages - 1)
@@ -73,7 +72,10 @@ class ReaderScreen:
             self.close()
             return
 
-        self.window.protocol("WM_DELETE_WINDOW", self.close)
+        self.window.protocol(
+            "WM_DELETE_WINDOW",
+            self.close
+        )
 
     # --------------------------------
     # CREATE READER INTERFACE
@@ -81,6 +83,7 @@ class ReaderScreen:
 
     def create_widgets(self):
 
+        # Comic title
         self.title_label = tk.Label(
             self.window,
             text=self.comic_title,
@@ -90,6 +93,7 @@ class ReaderScreen:
         )
         self.title_label.pack(pady=10)
 
+        # Comic page display area
         self.page_area = tk.Frame(
             self.window,
             bg="#333333"
@@ -110,7 +114,78 @@ class ReaderScreen:
         )
         self.page_label.pack(expand=True)
 
-        # Navigation controls
+        # --------------------------------
+        # CUSTOM PROGRESS BAR STYLE
+        # --------------------------------
+
+        style = ttk.Style(self.window)
+        style.theme_use("clam")
+
+        style.configure(
+            "Comic.Horizontal.TProgressbar",
+            troughcolor="#41404D",
+            background="#B69AFF",
+            bordercolor="#222222",
+            lightcolor="#B69AFF",
+            darkcolor="#B69AFF",
+            thickness=12
+        )
+
+        # --------------------------------
+        # STYLISH READING PROGRESS
+        # --------------------------------
+
+        progress_frame = tk.Frame(
+            self.window,
+            bg="#222222"
+        )
+        progress_frame.pack(
+            fill="x",
+            padx=100,
+            pady=12
+        )
+
+        progress_header = tk.Frame(
+            progress_frame,
+            bg="#222222"
+        )
+        progress_header.pack(
+            fill="x",
+            pady=(0, 8)
+        )
+
+        self.progress_label = tk.Label(
+            progress_header,
+            text="YOUR READING PROGRESS",
+            bg="#222222",
+            fg="#D8D3E8",
+            font=("Arial", 9, "bold")
+        )
+        self.progress_label.pack(side="left")
+
+        self.progress_percentage = tk.Label(
+            progress_header,
+            text="0%",
+            bg="#222222",
+            fg="#B69AFF",
+            font=("Arial", 12, "bold")
+        )
+        self.progress_percentage.pack(side="right")
+
+        self.progress_bar = ttk.Progressbar(
+            progress_frame,
+            orient="horizontal",
+            mode="determinate",
+            maximum=100,
+            value=0,
+            style="Comic.Horizontal.TProgressbar"
+        )
+        self.progress_bar.pack(fill="x")
+
+        # --------------------------------
+        # NAVIGATION CONTROLS
+        # --------------------------------
+
         controls = tk.Frame(
             self.window,
             bg="#222222"
@@ -122,7 +197,10 @@ class ReaderScreen:
             text="← Previous",
             command=self.previous_page
         )
-        self.previous_button.pack(side="left", padx=8)
+        self.previous_button.pack(
+            side="left",
+            padx=8
+        )
 
         self.page_counter = tk.Label(
             controls,
@@ -131,16 +209,25 @@ class ReaderScreen:
             fg="white",
             font=("Arial", 12)
         )
-        self.page_counter.pack(side="left", padx=15)
+        self.page_counter.pack(
+            side="left",
+            padx=15
+        )
 
         self.next_button = ttk.Button(
             controls,
             text="Next →",
             command=self.next_page
         )
-        self.next_button.pack(side="left", padx=8)
+        self.next_button.pack(
+            side="left",
+            padx=8
+        )
 
-        # Zoom and fullscreen controls
+        # --------------------------------
+        # ZOOM AND FULLSCREEN CONTROLS
+        # --------------------------------
+
         extra_controls = tk.Frame(
             self.window,
             bg="#222222"
@@ -167,17 +254,40 @@ class ReaderScreen:
 
         self.fullscreen = False
 
+        # Keyboard navigation
         self.window.bind(
             "<Left>",
             lambda event: self.previous_page()
         )
+
         self.window.bind(
             "<Right>",
             lambda event: self.next_page()
         )
+
         self.window.bind(
             "<Escape>",
             lambda event: self.exit_fullscreen()
+        )
+
+    # --------------------------------
+    # UPDATE READING PROGRESS
+    # --------------------------------
+
+    def update_progress(self):
+
+        if not self.engine:
+            return
+
+        total_pages = self.engine.total_pages
+        current_page = self.current_page + 1
+
+        percentage = (current_page / total_pages) * 100
+
+        self.progress_bar["value"] = percentage
+
+        self.progress_percentage.config(
+            text=f"{percentage:.0f}%"
         )
 
     # --------------------------------
@@ -197,7 +307,9 @@ class ReaderScreen:
             )
 
         except Exception as error:
-            print(f"Could not save reading progress: {error}")
+            print(
+                f"Could not save reading progress: {error}"
+            )
 
     # --------------------------------
     # UPDATE CURRENT PAGE
@@ -212,8 +324,14 @@ class ReaderScreen:
             text=f"{self.current_page + 1} / {self.engine.total_pages}"
         )
 
+        self.update_progress()
+
         self.previous_button.config(
-            state="normal" if self.current_page > 0 else "disabled"
+            state=(
+                "normal"
+                if self.current_page > 0
+                else "disabled"
+            )
         )
 
         self.next_button.config(
@@ -240,8 +358,15 @@ class ReaderScreen:
         if self.closed or not self.engine:
             return
 
-        width = max(300, self.page_area.winfo_width() - 30)
-        height = max(300, self.page_area.winfo_height() - 30)
+        width = max(
+            300,
+            self.page_area.winfo_width() - 30
+        )
+
+        height = max(
+            300,
+            self.page_area.winfo_height() - 30
+        )
 
         self.page_width = width
         self.page_height = height
@@ -271,6 +396,7 @@ class ReaderScreen:
             )
 
             if page is None:
+
                 self.after_id = self.window.after(
                     50,
                     self.check_page
@@ -292,7 +418,9 @@ class ReaderScreen:
                 Image.Resampling.LANCZOS
             )
 
-            self.page_image = ImageTk.PhotoImage(display_page)
+            self.page_image = ImageTk.PhotoImage(
+                display_page
+            )
 
             self.page_label.config(
                 image=self.page_image,
@@ -300,6 +428,7 @@ class ReaderScreen:
             )
 
         except Exception as error:
+
             self.page_label.config(
                 image="",
                 text=f"Could not load page:\n{error}"
@@ -311,7 +440,10 @@ class ReaderScreen:
 
     def next_page(self):
 
-        if self.engine and self.current_page < self.engine.total_pages - 1:
+        if (
+            self.engine
+            and self.current_page < self.engine.total_pages - 1
+        ):
 
             self.current_page += 1
             self.save_progress()
@@ -335,12 +467,20 @@ class ReaderScreen:
 
     def zoom_in(self):
 
-        self.zoom = min(2.0, self.zoom + 0.2)
+        self.zoom = min(
+            2.0,
+            self.zoom + 0.2
+        )
+
         self.update_page()
 
     def zoom_out(self):
 
-        self.zoom = max(0.4, self.zoom - 0.2)
+        self.zoom = max(
+            0.4,
+            self.zoom - 0.2
+        )
+
         self.update_page()
 
     # --------------------------------
@@ -350,6 +490,7 @@ class ReaderScreen:
     def toggle_fullscreen(self):
 
         self.fullscreen = not self.fullscreen
+
         self.window.attributes(
             "-fullscreen",
             self.fullscreen
@@ -358,8 +499,13 @@ class ReaderScreen:
     def exit_fullscreen(self):
 
         if self.fullscreen:
+
             self.fullscreen = False
-            self.window.attributes("-fullscreen", False)
+
+            self.window.attributes(
+                "-fullscreen",
+                False
+            )
 
     # --------------------------------
     # CLOSE READER
@@ -370,18 +516,21 @@ class ReaderScreen:
         if self.closed:
             return
 
-        # Save the current page before closing.
         self.save_progress()
-
         self.closed = True
 
         if self.after_id:
+
             try:
-                self.window.after_cancel(self.after_id)
+                self.window.after_cancel(
+                    self.after_id
+                )
+
             except tk.TclError:
                 pass
 
         if self.engine:
+
             self.engine.fermer()
             self.engine = None
 
@@ -403,6 +552,10 @@ if __name__ == "__main__":
         "sample_comic_for_testing.cbz"
     )
 
-    ReaderScreen(root, comic_path, "Sample Comic")
+    ReaderScreen(
+        root,
+        comic_path,
+        "Sample Comic"
+    )
 
     root.mainloop()
