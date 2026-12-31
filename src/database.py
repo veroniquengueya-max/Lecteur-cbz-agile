@@ -57,6 +57,42 @@ def recuperer_tous_les_livres():
     connexion.close()
     return livres
 
+def sauvegarder_progression(chemin_fichier, page_actuelle, total_pages):
+    """Save the reader's current page."""
+    connexion = sqlite3.connect(NOM_BDD)
+    curseur = connexion.cursor()
+
+    curseur.execute(
+        """
+        UPDATE livres
+        SET page_actuelle = ?, total_pages = ?
+        WHERE chemin_fichier = ?
+        """,
+        (page_actuelle, total_pages, chemin_fichier)
+    )
+
+    connexion.commit()
+    connexion.close()
+
+
+def recuperer_progression(chemin_fichier):
+    """Retrieve the last reading page."""
+    connexion = sqlite3.connect(NOM_BDD)
+    curseur = connexion.cursor()
+
+    curseur.execute(
+        """
+        SELECT page_actuelle, total_pages
+        FROM livres
+        WHERE chemin_fichier = ?
+        """,
+        (chemin_fichier,)
+    )
+
+    resultat = curseur.fetchone()
+    connexion.close()
+
+    return resultat
 
 # --- Zone de test ---
 if __name__ == "__main__":

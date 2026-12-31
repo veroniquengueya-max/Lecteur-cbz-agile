@@ -7,11 +7,20 @@ from PIL import Image, ImageTk
 
 try:
     from .moteur_lecture import MoteurLecture
+    from .database import (
+        sauvegarder_progression,
+        recuperer_progression
+    )
 except ImportError:
     from moteur_lecture import MoteurLecture
+    from database import (
+        sauvegarder_progression,
+        recuperer_progression
+    )
 
 
 class ReaderScreen:
+
     def __init__(self, parent, cbz_path, comic_title="Comic"):
         self.cbz_path = cbz_path
         self.comic_title = comic_title
@@ -41,6 +50,19 @@ class ReaderScreen:
                 self.close()
                 return
 
+            # Retrieve the last saved reading page.
+            progression = recuperer_progression(cbz_path)
+
+            if progression:
+                saved_page = progression[0]
+
+                # Database pages start at 1.
+                # Reader indexes start at 0.
+                self.current_page = max(
+                    0,
+                    min(saved_page - 1, self.engine.total_pages - 1)
+                )
+
             self.update_page()
 
         except Exception as error:
@@ -49,11 +71,16 @@ class ReaderScreen:
                 f"Could not open comic:\n{error}"
             )
             self.close()
+            return
 
         self.window.protocol("WM_DELETE_WINDOW", self.close)
 
+    # --------------------------------
+    # CREATE READER INTERFACE
+    # --------------------------------
+
     def create_widgets(self):
-        # Comic title
+
         self.title_label = tk.Label(
             self.window,
             text=self.comic_title,
@@ -63,7 +90,6 @@ class ReaderScreen:
         )
         self.title_label.pack(pady=10)
 
-        # Area where the comic page appears
         self.page_area = tk.Frame(
             self.window,
             bg="#333333"
@@ -141,12 +167,44 @@ class ReaderScreen:
 
         self.fullscreen = False
 
-        # Keyboard navigation
-        self.window.bind("<Left>", lambda event: self.previous_page())
-        self.window.bind("<Right>", lambda event: self.next_page())
-        self.window.bind("<Escape>", lambda event: self.exit_fullscreen())
+        self.window.bind(
+            "<Left>",
+            lambda event: self.previous_page()
+        )
+        self.window.bind(
+            "<Right>",
+            lambda event: self.next_page()
+        )
+        self.window.bind(
+            "<Escape>",
+            lambda event: self.exit_fullscreen()
+        )
+
+    # --------------------------------
+    # SAVE READING PROGRESS
+    # --------------------------------
+
+    def save_progress(self):
+
+        if not self.engine:
+            return
+
+        try:
+            sauvegarder_progression(
+                self.cbz_path,
+                self.current_page + 1,
+                self.engine.total_pages
+            )
+
+        except Exception as error:
+            print(f"Could not save reading progress: {error}")
+
+    # --------------------------------
+    # UPDATE CURRENT PAGE
+    # --------------------------------
 
     def update_page(self):
+
         if self.closed or not self.engine:
             return
 
@@ -173,7 +231,12 @@ class ReaderScreen:
 
         self.window.after_idle(self.request_page)
 
+    # --------------------------------
+    # REQUEST PAGE FROM READER ENGINE
+    # --------------------------------
+
     def request_page(self):
+
         if self.closed or not self.engine:
             return
 
@@ -191,7 +254,12 @@ class ReaderScreen:
 
         self.check_page()
 
+    # --------------------------------
+    # CHECK IF PAGE IS READY
+    # --------------------------------
+
     def check_page(self):
+
         if self.closed or not self.engine:
             return
 
@@ -209,9 +277,15 @@ class ReaderScreen:
                 )
                 return
 
-            # Apply zoom while keeping the page proportions.
-            display_width = max(1, int(page.width * self.zoom))
-            display_height = max(1, int(page.height * self.zoom))
+            display_width = max(
+                1,
+                int(page.width * self.zoom)
+            )
+
+            display_height = max(
+                1,
+                int(page.height * self.zoom)
+            )
 
             display_page = page.resize(
                 (display_width, display_height),
@@ -231,36 +305,73 @@ class ReaderScreen:
                 text=f"Could not load page:\n{error}"
             )
 
+    # --------------------------------
+    # NEXT PAGE
+    # --------------------------------
+
     def next_page(self):
+
         if self.engine and self.current_page < self.engine.total_pages - 1:
+
             self.current_page += 1
+            self.save_progress()
             self.update_page()
+
+    # --------------------------------
+    # PREVIOUS PAGE
+    # --------------------------------
 
     def previous_page(self):
+
         if self.current_page > 0:
+
             self.current_page -= 1
+            self.save_progress()
             self.update_page()
 
+    # --------------------------------
+    # ZOOM CONTROLS
+    # --------------------------------
+
     def zoom_in(self):
+
         self.zoom = min(2.0, self.zoom + 0.2)
         self.update_page()
 
     def zoom_out(self):
+
         self.zoom = max(0.4, self.zoom - 0.2)
         self.update_page()
 
+    # --------------------------------
+    # FULLSCREEN
+    # --------------------------------
+
     def toggle_fullscreen(self):
+
         self.fullscreen = not self.fullscreen
-        self.window.attributes("-fullscreen", self.fullscreen)
+        self.window.attributes(
+            "-fullscreen",
+            self.fullscreen
+        )
 
     def exit_fullscreen(self):
+
         if self.fullscreen:
             self.fullscreen = False
             self.window.attributes("-fullscreen", False)
 
+    # --------------------------------
+    # CLOSE READER
+    # --------------------------------
+
     def close(self):
+
         if self.closed:
             return
+
+        # Save the current page before closing.
+        self.save_progress()
 
         self.closed = True
 
@@ -275,7 +386,14 @@ class ReaderScreen:
             self.engine = None
 
         self.window.destroy()
+
+
+# --------------------------------
+# TEST READER INDEPENDENTLY
+# --------------------------------
+
 if __name__ == "__main__":
+
     root = tk.Tk()
     root.withdraw()
 
