@@ -40,7 +40,6 @@ class LibraryScreen:
 
     def create_widgets(self):
 
-        # Header
         header = tk.Frame(self.root, bg="#f5f5f5")
         header.pack(fill="x", padx=30, pady=20)
 
@@ -52,7 +51,6 @@ class LibraryScreen:
         )
         title.pack(side="left")
 
-        # Import button
         import_button = ttk.Button(
             header,
             text="+ Import CBZ",
@@ -60,7 +58,6 @@ class LibraryScreen:
         )
         import_button.pack(side="right")
 
-        # Search bar
         self.search_entry = ttk.Entry(
             self.root,
             font=("Arial", 12),
@@ -74,7 +71,6 @@ class LibraryScreen:
             self.search_comics
         )
 
-        # Comic counter
         self.counter_label = tk.Label(
             self.root,
             text="0 Comics",
@@ -83,7 +79,6 @@ class LibraryScreen:
         )
         self.counter_label.pack(pady=10)
 
-        # Comic display area
         self.comics_frame = tk.Frame(
             self.root,
             bg="#f5f5f5"
@@ -109,28 +104,96 @@ class LibraryScreen:
         if not file_path:
             return
 
+        if not zipfile.is_zipfile(file_path):
+            messagebox.showerror(
+                "Invalid file",
+                "The selected file is not a valid CBZ archive."
+            )
+            return
+
         file_name = os.path.basename(file_path)
         title = os.path.splitext(file_name)[0]
 
-        try:
-            ajouter_livre(
-                title,
-                "Unclassified",
-                file_path
-            )
+        self.select_reading_mode(file_path, title)
 
-            self.load_comics()
+    # --------------------------------
+    # SELECT READING MODE
+    # --------------------------------
 
-            messagebox.showinfo(
-                "Import successful",
-                f"{file_name} has been imported."
-            )
+    def select_reading_mode(self, file_path, title):
 
-        except Exception as error:
-            messagebox.showerror(
-                "Import error",
-                str(error)
-            )
+        mode_window = tk.Toplevel(self.root)
+        mode_window.title("Choose Reading Mode")
+        mode_window.geometry("400x300")
+        mode_window.configure(bg="#f5f5f5")
+        mode_window.resizable(False, False)
+
+        mode_window.transient(self.root)
+        mode_window.grab_set()
+
+        tk.Label(
+            mode_window,
+            text="Choose Reading Mode",
+            font=("Arial", 18, "bold"),
+            bg="#f5f5f5"
+        ).pack(pady=(25, 10))
+
+        tk.Label(
+            mode_window,
+            text=f"Comic: {title}",
+            font=("Arial", 10),
+            bg="#f5f5f5",
+            wraplength=350
+        ).pack(pady=5)
+
+        mode_var = tk.StringVar(value="BD")
+
+        modes = [
+            ("Manga - Right to Left", "Manga"),
+            ("BD - Left to Right", "BD"),
+            ("Webtoon - Vertical Scroll", "Webtoon")
+        ]
+
+        for label, value in modes:
+            ttk.Radiobutton(
+                mode_window,
+                text=label,
+                variable=mode_var,
+                value=value
+            ).pack(anchor="w", padx=65, pady=8)
+
+        def confirm_import():
+
+            selected_mode = mode_var.get()
+
+            try:
+                ajouter_livre(
+                    title,
+                    "Unclassified",
+                    file_path,
+                    mode_lecture=selected_mode
+                )
+
+                mode_window.destroy()
+                self.load_comics()
+
+                messagebox.showinfo(
+                    "Import successful",
+                    f"{title} has been imported.\n"
+                    f"Reading mode: {selected_mode}"
+                )
+
+            except Exception as error:
+                messagebox.showerror(
+                    "Import error",
+                    str(error)
+                )
+
+        ttk.Button(
+            mode_window,
+            text="Import Comic",
+            command=confirm_import
+        ).pack(pady=20)
 
     # --------------------------------
     # GENERATE COMIC COVER
@@ -183,7 +246,8 @@ class LibraryScreen:
             ReaderScreen(
                 self.root,
                 comic_path,
-                comic["titre_propre"]
+                comic["titre_propre"],
+                comic.get("mode_lecture", "BD")
             )
 
         except Exception as error:
@@ -236,7 +300,6 @@ class LibraryScreen:
         )
 
         if cover:
-
             cover_label = tk.Label(
                 card,
                 image=cover,
@@ -247,7 +310,6 @@ class LibraryScreen:
             self.cover_images.append(cover)
 
         else:
-
             placeholder = tk.Label(
                 card,
                 text="No Cover\nAvailable",
@@ -276,7 +338,15 @@ class LibraryScreen:
         )
         series.pack()
 
-        # Make the whole card clickable
+        mode = tk.Label(
+            card,
+            text=f"Mode: {comic.get('mode_lecture', 'BD')}",
+            font=("Arial", 9),
+            bg="white",
+            fg="#8064B1"
+        )
+        mode.pack(pady=5)
+
         self.make_card_clickable(card, comic)
 
     # --------------------------------
@@ -298,7 +368,6 @@ class LibraryScreen:
         )
 
         if not comics:
-
             tk.Label(
                 self.comics_frame,
                 text="Your library is empty. Import a comic!",

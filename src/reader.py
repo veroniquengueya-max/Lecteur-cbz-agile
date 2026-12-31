@@ -9,29 +9,38 @@ try:
     from .moteur_lecture import MoteurLecture
     from .database import (
         sauvegarder_progression,
-        recuperer_progression
+        recuperer_progression,
+        modifier_mode_lecture
     )
 except ImportError:
     from moteur_lecture import MoteurLecture
     from database import (
         sauvegarder_progression,
-        recuperer_progression
+        recuperer_progression,
+        modifier_mode_lecture
     )
 
 
 class ReaderScreen:
 
-    def __init__(self, parent, cbz_path, comic_title="Comic"):
+    def __init__(self, parent, cbz_path, comic_title="Comic",
+                 mode_lecture="BD"):
 
         self.cbz_path = cbz_path
         self.comic_title = comic_title
 
         self.current_page = 0
         self.zoom = 1.0
+        self.mode_lecture = mode_lecture
+
         self.engine = None
         self.page_image = None
+        self.webtoon_images = []
+
         self.after_id = None
         self.closed = False
+        self.webtoon_loading = False
+        self.webtoon_saved_position = 0
 
         self.window = tk.Toplevel(parent)
         self.window.title(f"Reading - {comic_title}")
@@ -51,7 +60,6 @@ class ReaderScreen:
                 self.close()
                 return
 
-            # Restore the last saved reading position
             progression = recuperer_progression(cbz_path)
 
             if progression:
@@ -62,7 +70,9 @@ class ReaderScreen:
                     min(saved_page - 1, self.engine.total_pages - 1)
                 )
 
-            self.update_page()
+            self.webtoon_saved_position = self.current_page
+
+            self.update_interface_for_mode()
 
         except Exception as error:
             messagebox.showerror(
@@ -83,7 +93,6 @@ class ReaderScreen:
 
     def create_widgets(self):
 
-        # Comic title
         self.title_label = tk.Label(
             self.window,
             text=self.comic_title,
@@ -93,7 +102,38 @@ class ReaderScreen:
         )
         self.title_label.pack(pady=10)
 
-        # Comic page display area
+        # Reading mode selector
+        mode_frame = tk.Frame(
+            self.window,
+            bg="#222222"
+        )
+        mode_frame.pack(pady=5)
+
+        tk.Label(
+            mode_frame,
+            text="Reading mode:",
+            bg="#222222",
+            fg="white",
+            font=("Arial", 10, "bold")
+        ).pack(side="left", padx=5)
+
+        self.mode_var = tk.StringVar(value=self.mode_lecture)
+
+        self.mode_selector = ttk.Combobox(
+            mode_frame,
+            textvariable=self.mode_var,
+            values=("Manga", "BD", "Webtoon"),
+            state="readonly",
+            width=15
+        )
+        self.mode_selector.pack(side="left", padx=5)
+
+        self.mode_selector.bind(
+            "<<ComboboxSelected>>",
+            self.change_reading_mode
+        )
+
+        # Main page area
         self.page_area = tk.Frame(
             self.window,
             bg="#333333"
@@ -105,6 +145,7 @@ class ReaderScreen:
             pady=10
         )
 
+        # Normal single-page display
         self.page_label = tk.Label(
             self.page_area,
             text="Loading page...",
@@ -112,12 +153,88 @@ class ReaderScreen:
             fg="white",
             font=("Arial", 14)
         )
-        self.page_label.pack(expand=True)
 
-        # --------------------------------
-        # CUSTOM PROGRESS BAR STYLE
-        # --------------------------------
+        # Webtoon scrolling display
+        self.webtoon_frame = tk.Frame(
+            self.page_area,
+            bg="#333333"
+        )
 
+        self.webtoon_canvas = tk.Canvas(
+            self.webtoon_frame,
+            bg="#333333",
+            highlightthickness=0
+        )
+
+        self.webtoon_scrollbar = ttk.Scrollbar(
+            self.webtoon_frame,
+            orient="vertical",
+            command=self.webtoon_canvas.yview
+        )
+
+        self.webtoon_canvas.configure(
+            yscrollcommand=self.webtoon_scrollbar.set
+        )
+
+        self.webtoon_scrollbar.pack(
+            side="right",
+            fill="y"
+        )
+
+        self.webtoon_canvas.pack(
+            side="left",
+            fill="both",
+            expand=True
+        )
+
+        self.webtoon_content = tk.Frame(
+            self.webtoon_canvas,
+            bg="#333333"
+        )
+
+        self.webtoon_window_id = self.webtoon_canvas.create_window(
+            (0, 0),
+            window=self.webtoon_content,
+            anchor="nw"
+        )
+
+        self.webtoon_content.bind(
+            "<Configure>",
+            self.update_webtoon_scrollregion
+        )
+
+        self.webtoon_canvas.bind(
+            "<Configure>",
+            self.resize_webtoon_content
+        )
+
+        self.webtoon_canvas.bind_all(
+            "<MouseWheel>",
+            self.webtoon_mousewheel
+        )
+
+        self.webtoon_canvas.bind(
+            "<Button-4>",
+            lambda event: self.webtoon_canvas.yview_scroll(-1, "units")
+        )
+
+        self.webtoon_canvas.bind(
+            "<Button-5>",
+            lambda event: self.webtoon_canvas.yview_scroll(1, "units")
+        )
+
+        self.webtoon_canvas.bind(
+            "<Configure>",
+            self.on_webtoon_scroll
+        )
+
+        self.webtoon_canvas.bind(
+            "<MouseWheel>",
+            self.on_webtoon_scroll,
+            add="+"
+        )
+
+        # Progress bar style
         style = ttk.Style(self.window)
         style.theme_use("clam")
 
@@ -131,10 +248,7 @@ class ReaderScreen:
             thickness=12
         )
 
-        # --------------------------------
-        # STYLISH READING PROGRESS
-        # --------------------------------
-
+        # Progress section
         progress_frame = tk.Frame(
             self.window,
             bg="#222222"
@@ -182,18 +296,15 @@ class ReaderScreen:
         )
         self.progress_bar.pack(fill="x")
 
-        # --------------------------------
-        # NAVIGATION CONTROLS
-        # --------------------------------
-
-        controls = tk.Frame(
+        # Navigation controls
+        self.controls = tk.Frame(
             self.window,
             bg="#222222"
         )
-        controls.pack(pady=15)
+        self.controls.pack(pady=15)
 
         self.previous_button = ttk.Button(
-            controls,
+            self.controls,
             text="← Previous",
             command=self.previous_page
         )
@@ -203,7 +314,7 @@ class ReaderScreen:
         )
 
         self.page_counter = tk.Label(
-            controls,
+            self.controls,
             text="0 / 0",
             bg="#222222",
             fg="white",
@@ -215,7 +326,7 @@ class ReaderScreen:
         )
 
         self.next_button = ttk.Button(
-            controls,
+            self.controls,
             text="Next →",
             command=self.next_page
         )
@@ -224,10 +335,7 @@ class ReaderScreen:
             padx=8
         )
 
-        # --------------------------------
-        # ZOOM AND FULLSCREEN CONTROLS
-        # --------------------------------
-
+        # Zoom and fullscreen controls
         extra_controls = tk.Frame(
             self.window,
             bg="#222222"
@@ -254,21 +362,126 @@ class ReaderScreen:
 
         self.fullscreen = False
 
-        # Keyboard navigation
         self.window.bind(
             "<Left>",
-            lambda event: self.previous_page()
+            self.handle_left_key
         )
 
         self.window.bind(
             "<Right>",
-            lambda event: self.next_page()
+            self.handle_right_key
         )
 
         self.window.bind(
             "<Escape>",
             lambda event: self.exit_fullscreen()
         )
+
+    # --------------------------------
+    # KEYBOARD NAVIGATION
+    # --------------------------------
+
+    def handle_left_key(self, event=None):
+
+        if self.mode_lecture == "Manga":
+            self.next_page()
+        elif self.mode_lecture == "BD":
+            self.previous_page()
+
+    def handle_right_key(self, event=None):
+
+        if self.mode_lecture == "Manga":
+            self.previous_page()
+        elif self.mode_lecture == "BD":
+            self.next_page()
+
+    # --------------------------------
+    # CHANGE READING MODE
+    # --------------------------------
+
+    def change_reading_mode(self, event=None):
+
+        new_mode = self.mode_var.get()
+
+        if new_mode not in ("Manga", "BD", "Webtoon"):
+            return
+
+        if new_mode == self.mode_lecture:
+            return
+
+        self.save_progress()
+
+        try:
+            modifier_mode_lecture(
+                self.cbz_path,
+                new_mode
+            )
+
+            self.mode_lecture = new_mode
+            self.update_interface_for_mode()
+
+        except Exception as error:
+
+            messagebox.showerror(
+                "Mode error",
+                str(error)
+            )
+
+            self.mode_var.set(self.mode_lecture)
+
+    # --------------------------------
+    # UPDATE INTERFACE FOR MODE
+    # --------------------------------
+
+    def update_interface_for_mode(self):
+
+        if self.closed or not self.engine:
+            return
+
+        if self.after_id:
+            try:
+                self.window.after_cancel(self.after_id)
+            except tk.TclError:
+                pass
+
+            self.after_id = None
+
+        if self.mode_lecture == "Webtoon":
+
+            self.page_label.pack_forget()
+            self.webtoon_frame.pack(
+                fill="both",
+                expand=True
+            )
+
+            self.previous_button.config(state="disabled")
+            self.next_button.config(state="disabled")
+
+            self.start_webtoon_loading()
+
+        else:
+
+            self.webtoon_frame.pack_forget()
+
+            self.page_label.pack(expand=True)
+
+            self.previous_button.config(
+                text=(
+                    "Previous →"
+                    if self.mode_lecture == "Manga"
+                    else "← Previous"
+                )
+            )
+
+            self.next_button.config(
+                text=(
+                    "← Next"
+                    if self.mode_lecture == "Manga"
+                    else "Next →"
+                )
+            )
+
+            self.update_page()
 
     # --------------------------------
     # UPDATE READING PROGRESS
@@ -280,6 +493,10 @@ class ReaderScreen:
             return
 
         total_pages = self.engine.total_pages
+
+        if total_pages == 0:
+            return
+
         current_page = self.current_page + 1
 
         percentage = (current_page / total_pages) * 100
@@ -312,12 +529,15 @@ class ReaderScreen:
             )
 
     # --------------------------------
-    # UPDATE CURRENT PAGE
+    # UPDATE NORMAL PAGE
     # --------------------------------
 
     def update_page(self):
 
         if self.closed or not self.engine:
+            return
+
+        if self.mode_lecture == "Webtoon":
             return
 
         self.page_counter.config(
@@ -350,7 +570,7 @@ class ReaderScreen:
         self.window.after_idle(self.request_page)
 
     # --------------------------------
-    # REQUEST PAGE FROM READER ENGINE
+    # REQUEST NORMAL PAGE
     # --------------------------------
 
     def request_page(self):
@@ -380,7 +600,7 @@ class ReaderScreen:
         self.check_page()
 
     # --------------------------------
-    # CHECK IF PAGE IS READY
+    # CHECK NORMAL PAGE
     # --------------------------------
 
     def check_page(self):
@@ -435,6 +655,196 @@ class ReaderScreen:
             )
 
     # --------------------------------
+    # WEBTOON CONTINUOUS SCROLLING
+    # --------------------------------
+
+    def start_webtoon_loading(self):
+
+        if self.closed or not self.engine:
+            return
+
+        self.webtoon_loading = True
+
+        for widget in self.webtoon_content.winfo_children():
+            widget.destroy()
+
+        self.webtoon_images.clear()
+
+        self.webtoon_canvas.yview_moveto(0)
+
+        self.page_counter.config(
+            text=f"Loading 0 / {self.engine.total_pages}"
+        )
+
+        self.request_webtoon_page(0)
+
+    def request_webtoon_page(self, index):
+
+        if self.closed or not self.engine:
+            return
+
+        if index >= self.engine.total_pages:
+
+            self.webtoon_loading = False
+
+            self.page_counter.config(
+                text=f"{self.engine.total_pages} / {self.engine.total_pages}"
+            )
+
+            self.update_progress()
+            return
+
+        width = max(
+            300,
+            self.webtoon_canvas.winfo_width() - 30
+        )
+
+        self.webtoon_width = int(width * self.zoom)
+        self.webtoon_height = 10000
+
+        self.engine.demander(
+            index,
+            self.webtoon_width,
+            self.webtoon_height
+        )
+
+        self.check_webtoon_page(index)
+
+    def check_webtoon_page(self, index):
+
+        if self.closed or not self.engine:
+            return
+
+        try:
+            page = self.engine.page_prete(
+                index,
+                self.webtoon_width,
+                self.webtoon_height
+            )
+
+            if page is None:
+
+                self.after_id = self.window.after(
+                    50,
+                    lambda: self.check_webtoon_page(index)
+                )
+                return
+
+            display_width = max(
+                1,
+                int(page.width * self.zoom)
+            )
+
+            display_height = max(
+                1,
+                int(page.height * self.zoom)
+            )
+
+            display_page = page.resize(
+                (display_width, display_height),
+                Image.Resampling.LANCZOS
+            )
+
+            photo = ImageTk.PhotoImage(display_page)
+
+            page_label = tk.Label(
+                self.webtoon_content,
+                image=photo,
+                bg="#333333",
+                bd=0
+            )
+
+            page_label.image = photo
+
+            page_label.pack(
+                pady=5,
+                anchor="center"
+            )
+
+            self.webtoon_images.append(photo)
+
+            self.page_counter.config(
+                text=f"{index + 1} / {self.engine.total_pages}"
+            )
+
+            self.update_webtoon_scrollregion()
+
+            # Restore the saved position once its page is loaded.
+            if index == self.webtoon_saved_position:
+                self.window.after_idle(
+                    lambda: self.webtoon_canvas.yview_moveto(
+                        index / max(1, self.engine.total_pages)
+                    )
+                )
+
+            self.after_id = self.window.after(
+                10,
+                lambda: self.request_webtoon_page(index + 1)
+            )
+
+        except Exception as error:
+
+            tk.Label(
+                self.webtoon_content,
+                text=f"Could not load page {index + 1}: {error}",
+                bg="#333333",
+                fg="white"
+            ).pack(pady=10)
+
+            self.after_id = self.window.after(
+                10,
+                lambda: self.request_webtoon_page(index + 1)
+            )
+
+    # --------------------------------
+    # WEBTOON SCROLL HELPERS
+    # --------------------------------
+
+    def update_webtoon_scrollregion(self, event=None):
+
+        self.webtoon_canvas.configure(
+            scrollregion=self.webtoon_canvas.bbox("all")
+        )
+
+    def resize_webtoon_content(self, event):
+
+        self.webtoon_canvas.itemconfigure(
+            self.webtoon_window_id,
+            width=event.width
+        )
+
+    def webtoon_mousewheel(self, event):
+
+        if self.mode_lecture == "Webtoon":
+            self.webtoon_canvas.yview_scroll(
+                int(-1 * (event.delta / 120)),
+                "units"
+            )
+
+    def on_webtoon_scroll(self, event=None):
+
+        if self.mode_lecture != "Webtoon" or not self.engine:
+            return
+
+        total_pages = self.engine.total_pages
+
+        if total_pages == 0:
+            return
+
+        position = self.webtoon_canvas.yview()[0]
+
+        self.current_page = min(
+            total_pages - 1,
+            max(0, int(position * total_pages))
+        )
+
+        self.page_counter.config(
+            text=f"{self.current_page + 1} / {total_pages}"
+        )
+
+        self.update_progress()
+
+    # --------------------------------
     # NEXT PAGE
     # --------------------------------
 
@@ -442,6 +852,7 @@ class ReaderScreen:
 
         if (
             self.engine
+            and self.mode_lecture != "Webtoon"
             and self.current_page < self.engine.total_pages - 1
         ):
 
@@ -455,7 +866,11 @@ class ReaderScreen:
 
     def previous_page(self):
 
-        if self.current_page > 0:
+        if (
+            self.engine
+            and self.mode_lecture != "Webtoon"
+            and self.current_page > 0
+        ):
 
             self.current_page -= 1
             self.save_progress()
@@ -472,7 +887,10 @@ class ReaderScreen:
             self.zoom + 0.2
         )
 
-        self.update_page()
+        if self.mode_lecture == "Webtoon":
+            self.start_webtoon_loading()
+        else:
+            self.update_page()
 
     def zoom_out(self):
 
@@ -481,7 +899,10 @@ class ReaderScreen:
             self.zoom - 0.2
         )
 
-        self.update_page()
+        if self.mode_lecture == "Webtoon":
+            self.start_webtoon_loading()
+        else:
+            self.update_page()
 
     # --------------------------------
     # FULLSCREEN
@@ -529,6 +950,8 @@ class ReaderScreen:
             except tk.TclError:
                 pass
 
+        self.window.unbind_all("<MouseWheel>")
+
         if self.engine:
 
             self.engine.fermer()
@@ -555,7 +978,8 @@ if __name__ == "__main__":
     ReaderScreen(
         root,
         comic_path,
-        "Sample Comic"
+        "Sample Comic",
+        "BD"
     )
 
     root.mainloop()
