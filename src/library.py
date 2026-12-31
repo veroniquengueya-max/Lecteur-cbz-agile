@@ -4,9 +4,11 @@ from tkinter import ttk, filedialog, messagebox
 import os
 import sys
 import zipfile
-from PIL import Image, ImageTk
 from io import BytesIO
 
+from PIL import Image, ImageTk
+
+# Allow imports from the src folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from database import (
@@ -15,8 +17,11 @@ from database import (
     recuperer_tous_les_livres
 )
 
+from reader import ReaderScreen
+
 
 class LibraryScreen:
+
     def __init__(self, root):
         self.root = root
         self.root.title("Lecteur CBZ - My Library")
@@ -29,7 +34,12 @@ class LibraryScreen:
         self.create_widgets()
         self.load_comics()
 
+    # --------------------------------
+    # CREATE LIBRARY INTERFACE
+    # --------------------------------
+
     def create_widgets(self):
+
         # Header
         header = tk.Frame(self.root, bg="#f5f5f5")
         header.pack(fill="x", padx=30, pady=20)
@@ -59,7 +69,10 @@ class LibraryScreen:
         self.search_entry.pack(pady=10)
 
         self.search_entry.insert(0, "Search comics...")
-        self.search_entry.bind("<KeyRelease>", self.search_comics)
+        self.search_entry.bind(
+            "<KeyRelease>",
+            self.search_comics
+        )
 
         # Comic counter
         self.counter_label = tk.Label(
@@ -82,7 +95,12 @@ class LibraryScreen:
             pady=10
         )
 
+    # --------------------------------
+    # IMPORT CBZ FILE
+    # --------------------------------
+
     def import_cbz(self):
+
         file_path = filedialog.askopenfilename(
             title="Select a CBZ file",
             filetypes=[("Comic Book ZIP", "*.cbz")]
@@ -94,22 +112,39 @@ class LibraryScreen:
         file_name = os.path.basename(file_path)
         title = os.path.splitext(file_name)[0]
 
-        ajouter_livre(title, "Unclassified", file_path)
+        try:
+            ajouter_livre(
+                title,
+                "Unclassified",
+                file_path
+            )
 
-        self.load_comics()
+            self.load_comics()
 
-        messagebox.showinfo(
-            "Import successful",
-            f"{file_name} has been imported."
-        )
+            messagebox.showinfo(
+                "Import successful",
+                f"{file_name} has been imported."
+            )
+
+        except Exception as error:
+            messagebox.showerror(
+                "Import error",
+                str(error)
+            )
+
+    # --------------------------------
+    # GENERATE COMIC COVER
+    # --------------------------------
 
     def generate_cover(self, cbz_path, comic_title):
+
         try:
             with zipfile.ZipFile(cbz_path, "r") as archive:
+
                 image_files = sorted([
                     name for name in archive.namelist()
                     if name.lower().endswith(
-                        (".jpg", ".jpeg", ".png", ".webp")
+                        (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp")
                     )
                     and not name.startswith("__MACOSX/")
                 ])
@@ -119,16 +154,67 @@ class LibraryScreen:
 
                 image_data = archive.read(image_files[0])
 
-                image = Image.open(BytesIO(image_data))
-                image.thumbnail((150, 200))
+                with Image.open(BytesIO(image_data)) as image:
+                    image = image.convert("RGB")
+                    image.thumbnail((150, 200))
 
-                return ImageTk.PhotoImage(image)
+                    return ImageTk.PhotoImage(image)
 
         except Exception as error:
             print(f"Cover error for {comic_title}: {error}")
             return None
 
+    # --------------------------------
+    # OPEN COMIC IN READER
+    # --------------------------------
+
+    def open_comic(self, comic):
+
+        comic_path = comic["chemin_fichier"]
+
+        if not os.path.exists(comic_path):
+            messagebox.showerror(
+                "File not found",
+                "The comic file could not be found."
+            )
+            return
+
+        try:
+            ReaderScreen(
+                self.root,
+                comic_path,
+                comic["titre_propre"]
+            )
+
+        except Exception as error:
+            messagebox.showerror(
+                "Reader error",
+                str(error)
+            )
+
+    # --------------------------------
+    # MAKE COMIC CARD CLICKABLE
+    # --------------------------------
+
+    def make_card_clickable(self, widget, comic):
+
+        widget.configure(cursor="hand2")
+
+        widget.bind(
+            "<Button-1>",
+            lambda event, selected=comic:
+                self.open_comic(selected)
+        )
+
+        for child in widget.winfo_children():
+            self.make_card_clickable(child, comic)
+
+    # --------------------------------
+    # DISPLAY COMIC CARD
+    # --------------------------------
+
     def display_comic_card(self, comic):
+
         card = tk.Frame(
             self.comics_frame,
             bg="white",
@@ -138,7 +224,11 @@ class LibraryScreen:
             pady=10
         )
 
-        card.pack(side="left", padx=10, pady=10)
+        card.pack(
+            side="left",
+            padx=10,
+            pady=10
+        )
 
         cover = self.generate_cover(
             comic["chemin_fichier"],
@@ -146,14 +236,18 @@ class LibraryScreen:
         )
 
         if cover:
+
             cover_label = tk.Label(
                 card,
                 image=cover,
                 bg="white"
             )
             cover_label.pack()
+
             self.cover_images.append(cover)
+
         else:
+
             placeholder = tk.Label(
                 card,
                 text="No Cover\nAvailable",
@@ -182,7 +276,15 @@ class LibraryScreen:
         )
         series.pack()
 
+        # Make the whole card clickable
+        self.make_card_clickable(card, comic)
+
+    # --------------------------------
+    # LOAD COMICS FROM DATABASE
+    # --------------------------------
+
     def load_comics(self, comics=None):
+
         for widget in self.comics_frame.winfo_children():
             widget.destroy()
 
@@ -196,19 +298,29 @@ class LibraryScreen:
         )
 
         if not comics:
+
             tk.Label(
                 self.comics_frame,
                 text="Your library is empty. Import a comic!",
                 font=("Arial", 13),
                 bg="#f5f5f5"
             ).pack(pady=30)
+
             return
 
         for comic in comics:
             self.display_comic_card(comic)
 
+    # --------------------------------
+    # SEARCH COMICS
+    # --------------------------------
+
     def search_comics(self, event=None):
-        search_text = self.search_entry.get().lower()
+
+        search_text = self.search_entry.get().lower().strip()
+
+        if search_text == "search comics...":
+            search_text = ""
 
         comics = recuperer_tous_les_livres()
 
@@ -221,7 +333,13 @@ class LibraryScreen:
         self.load_comics(filtered_comics)
 
 
+# --------------------------------
+# RUN APPLICATION
+# --------------------------------
+
 if __name__ == "__main__":
+
     window = tk.Tk()
     app = LibraryScreen(window)
+
     window.mainloop()
